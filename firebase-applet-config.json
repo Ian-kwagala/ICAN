@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyC5cqAq0BPShEZExAHbIza5R4gfP8h4m5s",
+  "appId": "1:38162156345:web:989c8420a34feec20576e8",
+  "authDomain": "smurfy-fort-dcb1c.firebaseapp.com",
+  "messagingSenderId": "38162156345",
+  "projectId": "smurfy-fort-dcb1c",
+  "projectNumber": "38162156345",
+  "storageBucket": "smurfy-fort-dcb1c.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "ican-website-db"
+}

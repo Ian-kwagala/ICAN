@@ -1,0 +1,9 @@
+.git/
+.gitignore
+.env
+.env.*
+*.log
+docs/
+schoolwebsitepropoosal.pdf
+WhatsApp*
+README.md

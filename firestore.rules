@@ -1,0 +1,213 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection site_catalog (ID: sectionKey) -> fields: sectionKey: string (required, <= 64), version: string (required, <= 32), title: string (required, <= 140), payloadJson: string (required, <= 120000). Non-PII public website catalog managed strictly by backend Admin SDK.
+// 2. Collection admission_applications (ID: auto-id) -> fields: ownerId: string (required, immutable, <= 128), applicantEmail: string (required, immutable, <= 160), referenceCode: string (required, immutable, <= 32), campusId: string (required, immutable, enum), studentFirstName: string (required, <= 80), studentLastName: string (required, <= 80), dateOfBirth: string (required, == 10, YYYY-MM-DD), applyingClass: string (required, <= 80), entryTerm: string (required, <= 40), guardianName: string (required, <= 120), guardianPhone: string (required, 7..32), district: string (required, <= 100), learningSupportNeeds: string (required, 1..1200), bursaryRequested: bool (required), status: string (required, == 'submitted'), createdAt: timestamp (required, == request.time).
+// 3. Collection contact_inquiries (ID: auto-id) -> fields: ownerId: string (required, immutable, <= 128), senderEmail: string (required, immutable, <= 160), senderName: string (required, <= 120), senderPhone: string (required, 7..32), topic: string (required, <= 100), campusTarget: string (required, <= 120), message: string (required, 1..2000), status: string (required, == 'received'), createdAt: timestamp (required, == request.time).
+//
+// Access Matrix:
+// - site_catalog/{docId} -> get/list: any authenticated user (non-PII catalog); create/update/delete: server Admin SDK only (false).
+// - admission_applications/{applicationId} -> get/list: owner only (resource.data.ownerId == request.auth.uid); create: authenticated verified-email owner (ownerId == request.auth.uid && applicantEmail == request.auth.token.email); update/delete: false (immutable submission).
+// - contact_inquiries/{inquiryId} -> get/list: owner only (resource.data.ownerId == request.auth.uid); create: authenticated verified-email owner (ownerId == request.auth.uid && senderEmail == request.auth.token.email); update/delete: false (immutable submission).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 160
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidSiteCatalogSection(data) {
+      return hasRequiredFields(['sectionKey', 'version', 'title', 'payloadJson'])
+        && hasOnlyAllowedFields(['sectionKey', 'version', 'title', 'payloadJson'])
+        && data.sectionKey is string
+        && data.sectionKey.size() >= 1
+        && data.sectionKey.size() <= 64
+        && data.sectionKey.matches("^[a-z0-9_-]+$")
+        && data.version is string
+        && data.version.size() >= 1
+        && data.version.size() <= 32
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.payloadJson is string
+        && data.payloadJson.size() >= 2
+        && data.payloadJson.size() <= 120000;
+    }
+
+    function isValidAdmissionApplication(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'applicantEmail',
+          'referenceCode',
+          'campusId',
+          'studentFirstName',
+          'studentLastName',
+          'dateOfBirth',
+          'applyingClass',
+          'entryTerm',
+          'guardianName',
+          'guardianPhone',
+          'district',
+          'learningSupportNeeds',
+          'bursaryRequested',
+          'status',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'applicantEmail',
+          'referenceCode',
+          'campusId',
+          'studentFirstName',
+          'studentLastName',
+          'dateOfBirth',
+          'applyingClass',
+          'entryTerm',
+          'guardianName',
+          'guardianPhone',
+          'district',
+          'learningSupportNeeds',
+          'bursaryRequested',
+          'status',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isValidEmail(data.applicantEmail)
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 10
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches("^ICAN-\\d{4}-[A-Z0-9]{4,8}$")
+        && data.campusId is string
+        && (data.campusId == 'imani-ntinda-school' || data.campusId == 'imani-wakiso-academy')
+        && data.studentFirstName is string
+        && data.studentFirstName.size() >= 1
+        && data.studentFirstName.size() <= 80
+        && data.studentLastName is string
+        && data.studentLastName.size() >= 1
+        && data.studentLastName.size() <= 80
+        && data.dateOfBirth is string
+        && data.dateOfBirth.size() == 10
+        && data.dateOfBirth.matches("^\\d{4}-\\d{2}-\\d{2}$")
+        && data.applyingClass is string
+        && data.applyingClass.size() >= 1
+        && data.applyingClass.size() <= 80
+        && data.entryTerm is string
+        && data.entryTerm.size() >= 1
+        && data.entryTerm.size() <= 40
+        && data.guardianName is string
+        && data.guardianName.size() >= 1
+        && data.guardianName.size() <= 120
+        && data.guardianPhone is string
+        && data.guardianPhone.size() >= 7
+        && data.guardianPhone.size() <= 32
+        && data.guardianPhone.matches("^[+0-9 ()-]{7,32}$")
+        && data.district is string
+        && data.district.size() >= 1
+        && data.district.size() <= 100
+        && data.learningSupportNeeds is string
+        && data.learningSupportNeeds.size() >= 1
+        && data.learningSupportNeeds.size() <= 1200
+        && data.bursaryRequested is bool
+        && data.status is string
+        && data.status == 'submitted'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContactInquiry(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'senderEmail',
+          'senderName',
+          'senderPhone',
+          'topic',
+          'campusTarget',
+          'message',
+          'status',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'senderEmail',
+          'senderName',
+          'senderPhone',
+          'topic',
+          'campusTarget',
+          'message',
+          'status',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isValidEmail(data.senderEmail)
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 120
+        && data.senderPhone is string
+        && data.senderPhone.size() >= 7
+        && data.senderPhone.size() <= 32
+        && data.senderPhone.matches("^[+0-9 ()-]{7,32}$")
+        && data.topic is string
+        && data.topic.size() >= 1
+        && data.topic.size() <= 100
+        && data.campusTarget is string
+        && data.campusTarget.size() >= 1
+        && data.campusTarget.size() <= 120
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 2000
+        && data.status is string
+        && data.status == 'received'
+        && data.createdAt is timestamp;
+    }
+
+    match /site_catalog/{docId} {
+      allow get, list: if isAuthenticated();
+      allow create, update: if false && isValidSiteCatalogSection(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /admission_applications/{applicationId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.applicantEmail == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && isValidAdmissionApplication(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /contact_inquiries/{inquiryId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.senderEmail == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && isValidContactInquiry(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
